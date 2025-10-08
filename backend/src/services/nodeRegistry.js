@@ -4,6 +4,7 @@
  */
 
 import excelTransformService from './excelTransformService.js';
+import fetch from 'node-fetch';
 
 /**
  * Execute a node based on its type
@@ -108,26 +109,111 @@ async function executeProcessNode(inputs, config) {
 }
 
 /**
- * LLM Node: AI processing
+ * LLM Node: AI processing with Python code generation
  */
 async function executeLLMNode(inputs, config) {
-  console.log('🤖 LLM Node: Running AI model');
+  console.log('🤖 LLM Node: Generating Python code for Excel transformation');
 
-  await delay(2000);
+  const llmUrl = config.llmUrl || 'http://localhost:8000/v1/chat/completions';
+  const model = config.model || 'mistral:7b-instruct-v0.3-q4_K_M';
+  const apiKey = config.llmApiKey || '';
+  const temperature = config.temperature !== undefined ? config.temperature : 0.1;
 
-  const inputData = Object.values(inputs)[0];
+  // System prompt for Python code generation
+  const systemPrompt = config.prompt || `You are a Python code generator for Excel file transformations using pandas.
 
-  return {
-    type: 'llm',
-    data: {
-      message: 'LLM processing completed',
-      model: config.model || 'default',
-      prompt: config.prompt,
-      response: 'This is a simulated LLM response based on your input.',
-      inputData: inputData,
-      timestamp: new Date().toISOString()
+CRITICAL RULES:
+1. Generate ONLY executable Python code, NO explanations, NO comments
+2. The dataframe 'df' is already loaded from the Excel file
+3. Do EXACTLY what the user asks - nothing more, nothing less
+4. Do NOT add operations the user didn't request
+5. Do NOT assume column names exist unless the user specifies them
+6. Do NOT include: import statements, pd.read_excel(), or df.to_excel()
+7. Do NOT use: os, subprocess, sys, eval, exec, open, file, socket, urllib, requests
+8. Return ONLY the pandas code that modifies 'df'
+
+Examples:
+User: "Set column A to 'Test' for first 10 rows"
+Response: df.iloc[0:10, 0] = 'Test'
+
+User: "Set first column to 'Hello' for all rows"
+Response: df.iloc[:, 0] = 'Hello'
+
+User: "Put value 'Test' in cells from A1 to C10"
+Response: df.iloc[0:10, 0:3] = 'Test'
+
+User: "Add column 'Total' that sums columns B and C"
+Response: df['Total'] = df['B'] + df['C']
+
+REMEMBER: Do ONLY what the user asks. Do not add extra operations.`;
+
+  // User's transformation request
+  const userPrompt = config.userPrompt || 'Generate Python code to transform the Excel file';
+
+  console.log(`🌐 Calling LLM at ${llmUrl}`);
+  console.log(`📝 Model: ${model}`);
+  console.log(`💬 User prompt: ${userPrompt}`);
+
+  try {
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+
+    // Add auth header if API key provided
+    if (apiKey) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
     }
-  };
+
+    const response = await fetch(llmUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        temperature: temperature,
+        max_tokens: 1000
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`LLM API error (${response.status}): ${errorText}`);
+    }
+
+    const result = await response.json();
+
+    // Extract Python code from response
+    let pythonCode = '';
+    if (result.choices && result.choices[0] && result.choices[0].message) {
+      pythonCode = result.choices[0].message.content;
+    } else {
+      throw new Error('Invalid LLM response format');
+    }
+
+    console.log('✅ LLM generated Python code:');
+    console.log(pythonCode);
+
+    return {
+      type: 'llm',
+      data: {
+        message: 'Python code generated successfully',
+        pythonCode: pythonCode,
+        rawResponse: pythonCode,
+        model: model,
+        userPrompt: userPrompt,
+        timestamp: new Date().toISOString()
+      }
+    };
+
+  } catch (error) {
+    if (error.code === 'ECONNREFUSED') {
+      throw new Error(`Cannot connect to LLM at ${llmUrl}. Ensure it is running.`);
+    }
+    throw new Error(`LLM Node execution failed: ${error.message}`);
+  }
 }
 
 /**

@@ -79,38 +79,55 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     id: 'llm-node',
     type: 'llm',
     name: 'LLM Node',
-    description: 'AI processing with language models',
+    description: 'Generate Python code for Excel transformations using AI',
     icon: '🤖',
     color: '#10B981',
     category: 'process',
     configSchema: {
       fields: [
         {
-          name: 'model',
-          label: 'Model',
-          type: 'select',
-          required: true,
-          default: 'gpt-4',
-          options: [
-            { value: 'gpt-4', label: 'GPT-4' },
-            { value: 'gpt-3.5-turbo', label: 'GPT-3.5 Turbo' },
-            { value: 'claude-3', label: 'Claude 3' },
-            { value: 'local', label: 'Local LLM' }
-          ]
+          name: 'userPrompt',
+          label: 'Transformation Request',
+          type: 'textarea',
+          placeholder: 'Describe how to transform the Excel file...\n\nExamples:\n- "Set column A to \'Test\' for first 10 rows"\n- "Add column \'Total\' that sums columns B and C"\n- "Filter rows where Status is \'Paid\'"\n- "Sort by Date descending"',
+          required: true
         },
         {
-          name: 'prompt',
-          label: 'System Prompt',
-          type: 'textarea',
-          placeholder: 'Enter system prompt...',
+          name: 'llmUrl',
+          label: 'LLM API URL',
+          type: 'text',
+          default: 'http://localhost:8000/v1/chat/completions',
           required: true
+        },
+        {
+          name: 'model',
+          label: 'Model',
+          type: 'text',
+          default: 'mistral:7b-instruct-v0.3-q4_K_M',
+          required: true
+        },
+        {
+          name: 'llmApiKey',
+          label: 'API Key (Optional)',
+          type: 'text',
+          placeholder: 'Leave empty if not required',
+          required: false,
+          default: ''
         },
         {
           name: 'temperature',
           label: 'Temperature',
           type: 'number',
-          default: 0.7,
+          default: 0.1,
           required: false
+        },
+        {
+          name: 'prompt',
+          label: 'System Prompt (Advanced)',
+          type: 'textarea',
+          placeholder: 'Custom system prompt for code generation...',
+          required: false,
+          default: 'You are a Python code generator for Excel transformations. Generate ONLY executable pandas code.'
         }
       ]
     }
@@ -188,56 +205,12 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     id: 'excel-transform-node',
     type: 'excel-transform',
     name: 'Excel Transform',
-    description: 'Transform Excel files using AI-powered natural language prompts',
+    description: 'Execute Python code to transform Excel files (requires Input Node + LLM Node)',
     icon: '📊',
     color: '#059669',
     category: 'process',
     configSchema: {
       fields: [
-        {
-          name: 'transformPrompt',
-          label: 'Transformation Prompt',
-          type: 'textarea',
-          placeholder: 'Describe how to transform the Excel file...\n\nExample: "Add a new column \'Total with Tax\' that calculates Amount * 1.07. Remove the \'Notes\' column. Filter rows where Status is \'Paid\'. Sort by Date descending."',
-          required: true
-        },
-        {
-          name: 'llmUrl',
-          label: 'LLM API URL',
-          type: 'text',
-          default: 'http://localhost:8000/v1/chat/completions',
-          required: true
-        },
-        {
-          name: 'llmModel',
-          label: 'LLM Model',
-          type: 'text',
-          default: 'mistral:7b-instruct-v0.3-q4_K_M',
-          required: true
-        },
-        {
-          name: 'llmApiKey',
-          label: 'LLM API Key (Optional)',
-          type: 'text',
-          placeholder: 'Leave empty if not required',
-          required: false,
-          default: ''
-        },
-        {
-          name: 'temperature',
-          label: 'Temperature',
-          type: 'number',
-          default: 0.1,
-          required: false
-        },
-        {
-          name: 'systemPrompt',
-          label: 'System Prompt (Advanced)',
-          type: 'textarea',
-          placeholder: 'System instructions for the LLM...',
-          required: false,
-          default: 'You are an Excel data transformation assistant. Analyze Excel data and provide precise transformation instructions in JSON format. Respond ONLY with valid JSON, no explanations.'
-        },
         {
           name: 'outputFormat',
           label: 'Output Format',
@@ -250,8 +223,16 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
           ]
         },
         {
+          name: 'pythonTimeout',
+          label: 'Python Execution Timeout (ms)',
+          type: 'number',
+          default: 30000,
+          placeholder: '30000',
+          required: false
+        },
+        {
           name: 'savePromptHistory',
-          label: 'Save Prompt History',
+          label: 'Save Execution History',
           type: 'checkbox',
           default: true,
           required: false
